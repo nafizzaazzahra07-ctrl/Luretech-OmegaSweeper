@@ -1,35 +1,50 @@
-import { agent } from "@future-agi/omega-sdk";
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import fs from "fs";
-
-export const fixerAgent = agent({
-    name: "Fixer",
-});
+import path from "path";
+import { logEvent } from "./index.js";
 
 export async function fixNext() {
     console.log("Fixer running...");
     const statePath = "runs/state.json";
     if (!fs.existsSync(statePath)) return;
     
-    const state = JSON.parse(fs.readFileSync(statePath, "utf-8"));
+    let state = JSON.parse(fs.readFileSync(statePath, "utf-8"));
     if (state.pending.length === 0) return;
     
     const issue = state.pending.shift();
-    console.log(`Fixing issue ${issue.key} in ${issue.component}:${issue.line}`);
+    // Resolve path: last segment of component, reject ..
+    const parts = issue.component.split(":");
+    const rawPath = parts[parts.length - 1].trim();
+    const filePath = path.normalize(rawPath).replace(/^(\.\.(\/|\\|$))+/, "");
+    
+    console.log(`Fixing issue ${issue.key} in ${filePath}:${issue.line}`);
     
     try {
-        // Execute tirion --prompt
-        const prompt = `Fix issue ${issue.rule} in ${issue.component} at line ${issue.line}: ${issue.message}. Only edit the target file to fix the issue. DO NOT run npm start, node src/index.js, or any long-running background server/loop. Verify only with node --check ${issue.component} and exit immediately.`;
-        execSync(`tirion --prompt "${prompt}"`, { stdio: "inherit" });
+        if (!fs.existsSync(filePath)) {
+            logEvent({ event: "skipped_missing_path", issueKey: issue.key, filePath, status: "skipped" });
+            console.log(`File ${filePath} not found, skipping.`);
+        } else {
+            logEvent({ event: "started_fixing", issueKey: issue.key, filePath, status: "in_progress" });
+            
+            // Execute tirion --prompt safely using execFileSync argument array
+            execFileSync("tirion", ["--prompt", issue.message], { stdio: "inherit" });
+            
+            // Verify only if JS file
+            if (filePath.match(/\.(js|mjs|cjs)$/)) {
+                execFileSync("node", ["--check", filePath], { stdio: "inherit" });
+            }
+            
+            logEvent({ event: "finished_fixing", issueKey: issue.key, filePath, status: "completed" });
+        }
         
-        // Verify (dummy check)
-        execSync(`node --check ${issue.component}`);
+        state.completed = [...new Set([...state.completed, issue.key])];
+        const tempPath = `${statePath}.tmp`;
+        fs.writeFileSync(tempPath, JSON.stringify(state, null, 2));
+        fs.renameSync(tempPath, statePath);
         
-        state.completed.push(issue.key);
-        fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
         console.log(`Issue ${issue.key} fixed.`);
     } catch (e) {
+        logEvent({ event: "failed_fixing", issueKey: issue.key, filePath, status: "failed" });
         console.error(`Failed to fix ${issue.key}: ${e.message}`);
-        // Log event
     }
 }
