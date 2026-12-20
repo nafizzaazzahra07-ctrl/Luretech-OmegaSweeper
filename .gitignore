@@ -1,5 +1,14 @@
-# Object file
-*.o
+# Dependencies
+node_modules/
 
-# Ada Library Information
-*.ali
+# Environment variables (secret keys!)
+.env
+.env.*
+!.env.example
+
+# Logs & runtime state
+runs/
+*.log
+
+# OS / Editor
+.DS_Store

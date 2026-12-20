@@ -1,0 +1,26 @@
+{
+  "name": "luretech-omegasweeper",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node src/index.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nafizzaazzahra07-ctrl/Luretech-OmegaSweeper.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/nafizzaazzahra07-ctrl/Luretech-OmegaSweeper/issues"
+  },
+  "homepage": "https://github.com/nafizzaazzahra07-ctrl/Luretech-OmegaSweeper#readme",
+  "dependencies": {
+    "@future-agi/omega-core": "^1.8.3",
+    "@future-agi/omega-memory": "^1.8.3",
+    "@future-agi/omega-sdk": "^1.8.3"
+  }
+}
