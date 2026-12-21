@@ -23,11 +23,29 @@ export async function fixNext() {
         if (!fs.existsSync(filePath)) {
             logEvent({ event: "skipped_missing_path", issueKey: issue.key, filePath, status: "skipped" });
             console.log(`File ${filePath} not found, skipping.`);
+            state.pending.push(issue); // Put back
         } else {
             logEvent({ event: "started_fixing", issueKey: issue.key, filePath, status: "in_progress" });
             
-            // Execute tirion --prompt safely using execFileSync argument array
-            execFileSync("tirion", ["--prompt", issue.message], { stdio: "inherit" });
+            const beforeHash = fs.readFileSync(filePath, "hex");
+            
+            // Execute tirion --prompt
+            // STRICT instructions to only edit filePath, avoid package.json/npm, avoid stray files.
+            const prompt = `${issue.message}
+            
+            STRICT RULES:
+            1. ONLY edit the file ${filePath}.
+            2. NEVER touch package.json, run npm install, or run npm update unless the target file is package.json.
+            3. Do NOT create any stray files (e.g. task_plan.md).
+            `;
+            
+            execFileSync("tirion", ["--prompt", prompt], { stdio: "inherit" });
+            
+            const afterHash = fs.readFileSync(filePath, "hex");
+            
+            if (beforeHash === afterHash) {
+                 throw new Error("Target file was not modified.");
+            }
             
             // Verify only if JS file
             if (filePath.match(/\.(js|mjs|cjs)$/)) {
@@ -35,14 +53,14 @@ export async function fixNext() {
             }
             
             logEvent({ event: "finished_fixing", issueKey: issue.key, filePath, status: "completed" });
+            state.completed = [...new Set([...state.completed, issue.key])];
         }
         
-        state.completed = [...new Set([...state.completed, issue.key])];
         const tempPath = `${statePath}.tmp`;
         fs.writeFileSync(tempPath, JSON.stringify(state, null, 2));
         fs.renameSync(tempPath, statePath);
         
-        console.log(`Issue ${issue.key} fixed.`);
+        console.log(`Issue ${issue.key} processed.`);
     } catch (e) {
         logEvent({ event: "failed_fixing", issueKey: issue.key, filePath, status: "failed" });
         console.error(`Failed to fix ${issue.key}: ${e.message}`);
