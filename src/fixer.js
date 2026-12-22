@@ -37,9 +37,11 @@ export async function fixNext() {
             1. ONLY edit the file ${filePath}.
             2. NEVER touch package.json, run npm install, or run npm update unless the target file is package.json.
             3. Do NOT create any stray files (e.g. task_plan.md).
+            4. Make sure the "PATH" variable only contains fixed, unwriteable directories.
             `;
             
-            execFileSync("tirion", ["--prompt", prompt], { stdio: "inherit" });
+            const env = { ...process.env, PATH: "/usr/local/bin:/usr/bin:/bin" };
+            execFileSync("tirion", ["--prompt", prompt], { stdio: "inherit", env });
             
             const afterHash = fs.readFileSync(filePath, "hex");
             
