@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { logEvent } from "./index.js";
 
-export async function fixNext() {
+export async function fixNext({ runCommand = execFileSync } = {}) {
     console.log("Fixer running...");
     const statePath = "runs/state.json";
     if (!fs.existsSync(statePath)) return;
@@ -41,7 +41,7 @@ export async function fixNext() {
             `;
             
             const env = { ...process.env, PATH: "/usr/local/bin:/usr/bin:/bin" };
-            execFileSync("tirion", ["--prompt", prompt], { stdio: "inherit", env });
+            runCommand("tirion", ["--prompt", prompt], { stdio: "inherit", env });
             
             const afterHash = fs.readFileSync(filePath, "hex");
             
@@ -51,7 +51,7 @@ export async function fixNext() {
             
             // Verify only if JS file
             if (filePath.match(/\.(js|mjs|cjs)$/)) {
-                execFileSync("node", ["--check", filePath], { stdio: "inherit", env });
+                runCommand("node", ["--check", filePath], { stdio: "inherit", env });
             }
             
             logEvent({ event: "finished_fixing", issueKey: issue.key, filePath, status: "completed" });
