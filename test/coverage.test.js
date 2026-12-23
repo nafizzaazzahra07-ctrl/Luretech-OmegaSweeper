@@ -148,6 +148,25 @@ test("scan enqueues only issues not already pending or completed", async () => {
   });
 });
 
+test("scan handles missing state and an issue-free result without writing state", async () => {
+  await inTemporaryDirectory(async () => {
+    const originalToken = process.env.SONAR_TOKEN;
+    process.env.SONAR_TOKEN = "test-token";
+    const restoreFetch = replaceFetch(async () => ({
+      ok: true,
+      json: async () => ({ issues: [] }),
+    }));
+    try {
+      await silenceConsole(async () => assert.equal(await scan(), false));
+      assert.equal(fs.existsSync("runs/state.json"), false);
+    } finally {
+      restoreFetch();
+      if (originalToken === undefined) delete process.env.SONAR_TOKEN;
+      else process.env.SONAR_TOKEN = originalToken;
+    }
+  });
+});
+
 test("fixNext handles absent, empty, missing, and successfully fixed state", async () => {
   await inTemporaryDirectory(async (directory) => {
     await silenceConsole(async () => {
@@ -178,6 +197,28 @@ test("fixNext handles absent, empty, missing, and successfully fixed state", asy
         pending: [],
         completed: ["fixed"],
       });
+    });
+  });
+});
+
+test("fixNext handles non-JavaScript targets without syntax checking and deduplicates completion", async () => {
+  await inTemporaryDirectory(async (directory) => {
+    const target = path.join(directory, "target.txt");
+    fs.writeFileSync(target, "before");
+    const issue = { key: "already-complete", component: `project:${target}`, line: 1, message: "issue" };
+    writeState({ pending: [issue], completed: ["already-complete"] });
+    const commands = [];
+    await silenceConsole(() => fixNext({
+      runCommand(command) {
+        commands.push(command);
+        fs.writeFileSync(target, "after");
+      },
+    }));
+
+    assert.deepEqual(commands, ["tirion"]);
+    assert.deepEqual(JSON.parse(fs.readFileSync("runs/state.json", "utf8")), {
+      pending: [],
+      completed: ["already-complete"],
     });
   });
 });
