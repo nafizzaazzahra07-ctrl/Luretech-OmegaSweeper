@@ -12,7 +12,7 @@ function logEvent(data) {
     fs.appendFileSync(path.join("runs", "events.jsonl"), JSON.stringify(entry) + "\n");
 }
 
-export { logEvent };
+export { logEvent, main };
 
 function updateMorningReport() {
     if (!fs.existsSync("runs")) fs.mkdirSync("runs", { recursive: true });
