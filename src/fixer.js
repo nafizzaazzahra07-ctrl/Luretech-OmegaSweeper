@@ -52,6 +52,7 @@ export async function fixNext() {
             // Verify only if JS file
             if (filePath.match(/\.(js|mjs|cjs)$/)) {
                 execFileSync("node", ["--check", filePath], { stdio: "inherit", env });
+            }
             
             logEvent({ event: "finished_fixing", issueKey: issue.key, filePath, status: "completed" });
             state.completed = [...new Set([...state.completed, issue.key])];
