@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { pathToFileURL } from "url";
 import { scan } from "./scanner.js";
 import { fixNext } from "./fixer.js";
 
@@ -51,4 +52,6 @@ async function main() {
     }
 }
 
-main().catch(console.error);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    main().catch(console.error);
+}
