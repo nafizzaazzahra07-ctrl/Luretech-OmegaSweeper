@@ -24,16 +24,18 @@ async function inTemporaryDirectory(callback) {
 }
 
 async function silenceConsole(callback) {
+  const output = { logs: [], errors: [] };
   const originalLog = console.log;
   const originalError = console.error;
-  console.log = () => {};
-  console.error = () => {};
+  console.log = (...args) => output.logs.push(args.join(" "));
+  console.error = (...args) => output.errors.push(args.join(" "));
   try {
     await callback();
   } finally {
     console.log = originalLog;
     console.error = originalError;
   }
+  return output;
 }
 
 function writeState(state) {
@@ -86,11 +88,13 @@ test("syncPayment accepts an ID and rejects a missing ID", () => {
 
 test("processFolder logs successful and failed read-only ls calls", async () => {
   await inTemporaryDirectory(async (directory) => {
-    await silenceConsole(async () => {
+    const output = await silenceConsole(async () => {
       processFolder(directory);
       processFolder(path.join(directory, "not-present"));
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
+    assert.match(output.logs.join("\n"), /stdout:/);
+    assert.match(output.errors.join("\n"), /exec error:/);
   });
 });
 
