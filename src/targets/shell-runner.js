@@ -2,7 +2,7 @@ import { exec } from "child_process";
 
 // Security: Command injection vulnerability
 export function processFolder(folderName) {
-    exec("ls " + folderName, (error, stdout, stderr) => {
+    exec("ls " + folderName, (error, stdout) => {
         if (error) {
             console.error(`exec error: ${error}`);
             return;

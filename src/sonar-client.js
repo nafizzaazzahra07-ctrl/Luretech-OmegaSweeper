@@ -1,5 +1,3 @@
-import fs from "fs";
-
 export async function fetchOpenIssues() {
     const token = process.env.SONAR_TOKEN;
     if (!token) throw new Error("SONAR_TOKEN not set");
