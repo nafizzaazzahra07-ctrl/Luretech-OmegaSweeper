@@ -3,7 +3,7 @@ import path from "path";
 import { scan } from "./scanner.js";
 import { fixNext } from "./fixer.js";
 
-const POLL_INTERVAL = parseInt(process.env.POLL_INTERVAL_MS || "600000");
+const POLL_INTERVAL = Number.parseInt(process.env.POLL_INTERVAL_MS || "600000");
 
 function logEvent(data) {
     if (!fs.existsSync("runs")) fs.mkdirSync("runs", { recursive: true });
