@@ -24,3 +24,4 @@ jobs:
           args: >
             -Dsonar.javascript.lcov.reportPaths=lcov.info
             -Dsonar.coverage.exclusions=test/**,runs/**,src/index.js
+            -Dsonar.cpd.exclusions=test/**
