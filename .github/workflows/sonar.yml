@@ -13,6 +13,6 @@ jobs:
         with:
           fetch-depth: 0
       - name: SonarQube Scan
-        uses: SonarSource/sonarcloud-github-action@master
+        uses: SonarSource/sonarqube-scan-action@<40-karakter-commit-sha> # vX.Y.Z
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
