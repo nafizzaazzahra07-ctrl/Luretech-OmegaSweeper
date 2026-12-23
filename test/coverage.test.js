@@ -49,10 +49,32 @@ function replaceFetch(fetchImplementation) {
   };
 }
 
+function issuesResponse(issues) {
+  return async () => ({
+    ok: true,
+    json: async () => ({ issues }),
+  });
+}
+
+async function withSonarEnvironment(fetchImplementation, callback, token = "test-token") {
+  const originalToken = process.env.SONAR_TOKEN;
+  const restoreFetch = replaceFetch(fetchImplementation);
+  if (token === null) delete process.env.SONAR_TOKEN;
+  else process.env.SONAR_TOKEN = token;
+  try {
+    await callback();
+  } finally {
+    restoreFetch();
+    if (originalToken === undefined) delete process.env.SONAR_TOKEN;
+    else process.env.SONAR_TOKEN = originalToken;
+  }
+}
+
 test("calculateDiscount covers premium and non-premium tiers", () => {
   assert.equal(calculateDiscount({ isPremium: true, years: 6, isVip: true }), 0.5);
   assert.equal(calculateDiscount({ isPremium: true, years: 6, isVip: false }), 0.3);
   assert.equal(calculateDiscount({ isPremium: true, years: 5, isVip: true }), 0.2);
+  assert.equal(calculateDiscount({ isPremium: true, isVip: true }), 0.2);
   assert.equal(calculateDiscount({ isPremium: false, isGold: true }), 0.1);
   assert.equal(calculateDiscount({ isPremium: false, isGold: false }), 0.05);
 });
@@ -73,25 +95,18 @@ test("processFolder logs successful and failed read-only ls calls", async () => 
 });
 
 test("fetchOpenIssues validates its token, handles API errors, and maps issues", async () => {
-  const originalToken = process.env.SONAR_TOKEN;
-  const restoreFetch = replaceFetch(async () => ({
-    ok: true,
-    json: async () => ({
-      issues: [{
-        key: "issue-1",
-        component: "project:src/file.js",
-        line: 4,
-        rule: "rule-1",
-        message: "Example issue",
-        type: "BUG",
-      }],
-    }),
-  }));
-  try {
-    delete process.env.SONAR_TOKEN;
+  await withSonarEnvironment(issuesResponse([]), async () => {
     await assert.rejects(fetchOpenIssues(), { message: "SONAR_TOKEN not set" });
+  }, null);
 
-    process.env.SONAR_TOKEN = "test-token";
+  await withSonarEnvironment(issuesResponse([{
+    key: "issue-1",
+    component: "project:src/file.js",
+    line: 4,
+    rule: "rule-1",
+    message: "Example issue",
+    type: "BUG",
+  }]), async () => {
     const issues = await fetchOpenIssues();
     assert.deepEqual(issues, [{
       key: "issue-1",
@@ -104,29 +119,17 @@ test("fetchOpenIssues validates its token, handles API errors, and maps issues",
 
     globalThis.fetch = async () => ({ ok: false, statusText: "Unavailable" });
     await assert.rejects(fetchOpenIssues(), { message: "SonarQube API error: Unavailable" });
-  } finally {
-    restoreFetch();
-    if (originalToken === undefined) delete process.env.SONAR_TOKEN;
-    else process.env.SONAR_TOKEN = originalToken;
-  }
+  });
 });
 
 test("scan enqueues only issues not already pending or completed", async () => {
   await inTemporaryDirectory(async () => {
     const existing = { key: "pending-1", component: "project:one.js" };
-    const restoreFetch = replaceFetch(async () => ({
-      ok: true,
-      json: async () => ({
-        issues: [
-          { key: "completed-1", component: "project:done.js" },
-          existing,
-          { key: "fresh-1", component: "project:fresh.js", line: 2, rule: "r", message: "m", type: "BUG" },
-        ],
-      }),
-    }));
-    const originalToken = process.env.SONAR_TOKEN;
-    process.env.SONAR_TOKEN = "test-token";
-    try {
+    await withSonarEnvironment(issuesResponse([
+      { key: "completed-1", component: "project:done.js" },
+      existing,
+      { key: "fresh-1", component: "project:fresh.js", line: 2, rule: "r", message: "m", type: "BUG" },
+    ]), async () => {
       writeState({
         pending: [existing],
         completed: ["completed-1"],
@@ -140,30 +143,16 @@ test("scan enqueues only issues not already pending or completed", async () => {
       const events = fs.readFileSync("runs/events.jsonl", "utf8").trim().split("\n");
       assert.equal(events.length, 1);
       assert.equal(JSON.parse(events[0]).issueKey, "fresh-1");
-    } finally {
-      restoreFetch();
-      if (originalToken === undefined) delete process.env.SONAR_TOKEN;
-      else process.env.SONAR_TOKEN = originalToken;
-    }
+    });
   });
 });
 
 test("scan handles missing state and an issue-free result without writing state", async () => {
   await inTemporaryDirectory(async () => {
-    const originalToken = process.env.SONAR_TOKEN;
-    process.env.SONAR_TOKEN = "test-token";
-    const restoreFetch = replaceFetch(async () => ({
-      ok: true,
-      json: async () => ({ issues: [] }),
-    }));
-    try {
+    await withSonarEnvironment(issuesResponse([]), async () => {
       await silenceConsole(async () => assert.equal(await scan(), false));
       assert.equal(fs.existsSync("runs/state.json"), false);
-    } finally {
-      restoreFetch();
-      if (originalToken === undefined) delete process.env.SONAR_TOKEN;
-      else process.env.SONAR_TOKEN = originalToken;
-    }
+    });
   });
 });
 
@@ -250,40 +239,23 @@ test("logEvent writes both string and structured events", async () => {
 test("main runs a successful offline scan and writes the morning report", async () => {
   await inTemporaryDirectory(async () => {
     writeState({ pending: [], completed: ["done-1"] });
-    const originalToken = process.env.SONAR_TOKEN;
-    process.env.SONAR_TOKEN = "test-token";
-    const restoreFetch = replaceFetch(async () => ({
-      ok: true,
-      json: async () => ({ issues: [] }),
-    }));
-    try {
+    await withSonarEnvironment(issuesResponse([]), async () => {
       await silenceConsole(main);
       const report = fs.readFileSync("runs/morning-report.md", "utf8");
       assert.match(report, /Total Completed Issues: 1/);
       assert.match(report, /Pending Issues Remaining: 0/);
-    } finally {
-      restoreFetch();
-      if (originalToken === undefined) delete process.env.SONAR_TOKEN;
-      else process.env.SONAR_TOKEN = originalToken;
-    }
+    });
   });
 });
 
 test("main logs scan errors and exits without writing a report", async () => {
   await inTemporaryDirectory(async () => {
     writeState({ pending: [], completed: [] });
-    const originalToken = process.env.SONAR_TOKEN;
-    process.env.SONAR_TOKEN = "test-token";
-    const restoreFetch = replaceFetch(async () => ({ ok: false, statusText: "Unavailable" }));
-    try {
+    await withSonarEnvironment(async () => ({ ok: false, statusText: "Unavailable" }), async () => {
       await silenceConsole(main);
       assert.equal(fs.existsSync("runs/morning-report.md"), false);
       const events = fs.readFileSync("runs/events.jsonl", "utf8");
       assert.match(events, /error in loop: SonarQube API error: Unavailable/);
-    } finally {
-      restoreFetch();
-      if (originalToken === undefined) delete process.env.SONAR_TOKEN;
-      else process.env.SONAR_TOKEN = originalToken;
-    }
+    });
   });
 });
